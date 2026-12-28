@@ -4,11 +4,14 @@ const ctx = canvas.getContext("2d");
 const music = document.getElementById("backgroundMusic");
 const hint = document.getElementById("hint");
 
-let width, height;
+let width = 0;
+let height = 0;
 let particles = [];
 let isText = false;
 let currentPhrase = 0;
 let musicStarted = false;
+
+const PARTICLE_COUNT = 1100;
 
 const phrases = [
   "Я ТЕБЯ ЛЮБЛЮ",
@@ -20,64 +23,64 @@ const phrases = [
   "愛してる"
 ];
 
-const PARTICLE_COUNT = 1100;
-
-// Запуск музыки
+// Музыка
 function startMusic() {
-  if (musicStarted) return;
+  if (musicStarted || !music) return;
 
   music.volume = 0.5;
 
-  const playPromise = music.play();
+  const promise = music.play();
 
-  if (playPromise !== undefined) {
-    playPromise
-      .then(() => {
-        musicStarted = true;
-      })
-      .catch((error) => {
-        console.log("Не удалось запустить музыку:", error);
-      });
+  if (promise !== undefined) {
+    promise.then(() => {
+      musicStarted = true;
+    }).catch(error => {
+      console.log("Ожидается разрешение браузера на музыку:", error);
+    });
   }
 }
 
-// Пробуем включить музыку при открытии
+// Пробуем запустить музыку при открытии
 startMusic();
 
 // Размеры холста
 function resize() {
-  width = window.innerWidth;
-  height = window.innerHeight;
+  const rect = canvas.getBoundingClientRect();
+
+  width = rect.width;
+  height = rect.height;
+
+  if (!width || !height) return;
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  canvas.width = width * dpr;
-  canvas.height = height * dpr;
-  canvas.style.width = width + "px";
-  canvas.style.height = height + "px";
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   createParticles();
 }
 
-// Получение точек для сердца или текста
+// Получение точек фигуры
 function getPoints(type, phrase = "") {
   const temp = document.createElement("canvas");
-  temp.width = width;
-  temp.height = height;
+
+  temp.width = Math.ceil(width);
+  temp.height = Math.ceil(height);
 
   const c = temp.getContext("2d");
 
   c.fillStyle = "white";
 
   if (type === "heart") {
-    // Сердце с автоматическим масштабированием
-    const size = Math.min(width * 0.34, height * 0.34, 190);
+    // Размер сердца относительно экрана
+    const size = Math.min(width * 0.38, height * 0.38, 190);
     const scale = size / 24;
 
     c.save();
-    c.translate(width / 2, height / 2 - size * 0.05);
+
+    c.translate(width / 2, height / 2);
     c.scale(scale, scale);
 
     c.beginPath();
@@ -90,34 +93,42 @@ function getPoints(type, phrase = "") {
 
     c.restore();
   } else {
-    // Текст с автоматическим подбором размера
+    // Автоматический размер текста
     let fontSize = Math.min(width * 0.10, height * 0.16, 72);
 
     c.textAlign = "center";
     c.textBaseline = "middle";
 
-    do {
+    while (fontSize > 12) {
       c.font = `bold ${fontSize}px Arial`;
 
-      const textWidth = c.measureText(phrase).width;
+      const metrics = c.measureText(phrase);
+      const textWidth = metrics.width;
+      const textHeight =
+        (metrics.actualBoundingBoxAscent || fontSize * 0.8) +
+        (metrics.actualBoundingBoxDescent || fontSize * 0.2);
 
-      if (textWidth <= width * 0.85 && fontSize <= height * 0.3) {
+      if (
+        textWidth <= width * 0.82 &&
+        textHeight <= height * 0.3
+      ) {
         break;
       }
 
       fontSize -= 2;
-    } while (fontSize > 12);
+    }
 
     c.font = `bold ${fontSize}px Arial`;
     c.fillText(phrase, width / 2, height / 2);
   }
 
-  const image = c.getImageData(0, 0, width, height);
+  // Получаем координаты всех видимых точек
+  const image = c.getImageData(0, 0, temp.width, temp.height);
   const points = [];
 
-  for (let y = 0; y < height; y += 3) {
-    for (let x = 0; x < width; x += 3) {
-      const index = (y * width + x) * 4;
+  for (let y = 0; y < temp.height; y += 2) {
+    for (let x = 0; x < temp.width; x += 2) {
+      const index = (y * temp.width + x) * 4;
 
       if (image.data[index + 3] > 100) {
         points.push({ x, y });
@@ -128,6 +139,20 @@ function getPoints(type, phrase = "") {
   return points;
 }
 
+// Равномерное распределение точек
+function distributePoints(points, count) {
+  const result = [];
+
+  if (!points.length) return result;
+
+  for (let i = 0; i < count; i++) {
+    const index = Math.floor(i * points.length / count);
+    result.push(points[index]);
+  }
+
+  return result;
+}
+
 // Создание частиц
 function createParticles() {
   if (!width || !height) return;
@@ -136,33 +161,31 @@ function createParticles() {
 
   if (!points.length) return;
 
-  particles = [];
+  const targets = distributePoints(points, PARTICLE_COUNT);
 
-  for (let i = 0; i < PARTICLE_COUNT; i++) {
-    const target = points[Math.floor(Math.random() * points.length)];
-
-    particles.push({
-      x: target.x,
-      y: target.y,
-      tx: target.x,
-      ty: target.y,
-      vx: 0,
-      vy: 0,
-      size: Math.random() * 1.8 + 0.5,
-      alpha: Math.random() * 0.6 + 0.4,
-      phase: Math.random() * Math.PI * 2
-    });
-  }
+  particles = targets.map(target => ({
+    x: target.x,
+    y: target.y,
+    tx: target.x,
+    ty: target.y,
+    vx: 0,
+    vy: 0,
+    size: Math.random() * 1.8 + 0.5,
+    alpha: Math.random() * 0.6 + 0.4,
+    phase: Math.random() * Math.PI * 2
+  }));
 }
 
-// Перестроение частиц
+// Перестроение фигуры
 function changeShape(type, phrase = "") {
   const points = getPoints(type, phrase);
 
   if (!points.length) return;
 
+  const targets = distributePoints(points, particles.length);
+
   particles.forEach((p, i) => {
-    const target = points[i % points.length];
+    const target = targets[i];
 
     p.tx = target.x;
     p.ty = target.y;
@@ -174,6 +197,8 @@ function changeShape(type, phrase = "") {
 
 // Переключение сердца и текста
 function toggleShape() {
+  startMusic();
+
   if (!isText) {
     isText = true;
 
@@ -193,17 +218,17 @@ function toggleShape() {
   }
 }
 
-// Нажатие
-canvas.addEventListener("pointerdown", () => {
-  startMusic();
+// Одно событие для мыши и сенсорного экрана
+canvas.addEventListener("pointerdown", event => {
+  event.preventDefault();
   toggleShape();
 });
 
-// Анимация частиц
+// Анимация
 function animate(time) {
   ctx.clearRect(0, 0, width, height);
 
-  particles.forEach((p) => {
+  particles.forEach(p => {
     const dx = p.tx - p.x;
     const dy = p.ty - p.y;
 
@@ -216,12 +241,14 @@ function animate(time) {
     p.x += p.vx;
     p.y += p.vy;
 
-    const glow = 0.65 + Math.sin(time * 0.002 + p.phase) * 0.35;
+    const glow =
+      0.65 + Math.sin(time * 0.002 + p.phase) * 0.35;
 
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
 
-    ctx.fillStyle = `rgba(75, 195, 255, ${p.alpha * glow})`;
+    ctx.fillStyle =
+      `rgba(75, 195, 255, ${p.alpha * glow})`;
 
     ctx.shadowBlur = 12;
     ctx.shadowColor = "#00aaff";
@@ -234,6 +261,7 @@ function animate(time) {
   requestAnimationFrame(animate);
 }
 
+// Изменение размеров окна
 window.addEventListener("resize", resize);
 
 resize();
