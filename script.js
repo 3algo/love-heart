@@ -1,10 +1,14 @@
+
 const canvas = document.getElementById("particleCanvas");
 const ctx = canvas.getContext("2d");
+const music = document.getElementById("backgroundMusic");
+const hint = document.getElementById("hint");
 
 let width, height;
 let particles = [];
 let isText = false;
 let currentPhrase = 0;
+let musicStarted = false;
 
 const phrases = [
   "Я ТЕБЯ ЛЮБЛЮ",
@@ -18,6 +22,22 @@ const phrases = [
 
 const PARTICLE_COUNT = 1100;
 
+// Запуск музыки при первом нажатии
+function startMusic() {
+  if (musicStarted) return;
+
+  music.volume = 0.5;
+
+  music.play()
+    .then(() => {
+      musicStarted = true;
+    })
+    .catch((error) => {
+      console.log("Не удалось запустить музыку:", error);
+    });
+}
+
+// Изменение размеров холста
 function resize() {
   width = window.innerWidth;
   height = window.innerHeight;
@@ -34,6 +54,7 @@ function resize() {
   createParticles();
 }
 
+// Получение точек для сердца или текста
 function getPoints(type, phrase = "") {
   const temp = document.createElement("canvas");
   temp.width = width;
@@ -63,7 +84,9 @@ function getPoints(type, phrase = "") {
 
     do {
       c.font = `bold ${fontSize}px Arial`;
+
       if (c.measureText(phrase).width < width * 0.85) break;
+
       fontSize -= 2;
     } while (fontSize > 12);
 
@@ -87,6 +110,7 @@ function getPoints(type, phrase = "") {
   return points;
 }
 
+// Создание частиц
 function createParticles() {
   if (!width || !height) return;
 
@@ -111,8 +135,11 @@ function createParticles() {
   }
 }
 
+// Перестроение частиц в новую форму
 function changeShape(type, phrase = "") {
   const points = getPoints(type, phrase);
+
+  if (!points.length) return;
 
   particles.forEach((p, i) => {
     const target = points[i % points.length];
@@ -125,34 +152,39 @@ function changeShape(type, phrase = "") {
   });
 }
 
+// Переключение сердца и надписей
 function toggleShape() {
+  startMusic();
+
   if (!isText) {
     isText = true;
 
     const phrase = phrases[currentPhrase];
+
     changeShape("text", phrase);
 
     currentPhrase = (currentPhrase + 1) % phrases.length;
 
-    document.getElementById("hint").textContent =
-      "НАЖМИ НА ТЕКСТ, ЧТОБЫ ВЕРНУТЬ СЕРДЦЕ";
+    hint.textContent = "НАЖМИ НА ТЕКСТ, ЧТОБЫ ВЕРНУТЬ СЕРДЦЕ";
   } else {
     isText = false;
 
     changeShape("heart");
 
-    document.getElementById("hint").textContent =
-      "НАЖМИ НА СЕРДЦЕ";
+    hint.textContent = "НАЖМИ НА СЕРДЦЕ";
   }
 }
 
+// Нажатие мышью
 canvas.addEventListener("click", toggleShape);
 
+// Нажатие на сенсорном экране
 canvas.addEventListener("touchstart", (event) => {
   event.preventDefault();
   toggleShape();
 }, { passive: false });
 
+// Анимация частиц
 function animate(time) {
   ctx.clearRect(0, 0, width, height);
 
