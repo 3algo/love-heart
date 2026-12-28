@@ -36,15 +36,15 @@ function startMusic() {
         musicStarted = true;
       })
       .catch((error) => {
-        console.log("Автозапуск музыки заблокирован:", error);
+        console.log("Не удалось запустить музыку:", error);
       });
   }
 }
 
-// Пробуем включить музыку сразу при открытии сайта
+// Пробуем включить музыку при открытии
 startMusic();
 
-// Изменение размеров холста
+// Размеры холста
 function resize() {
   width = window.innerWidth;
   height = window.innerHeight;
@@ -68,23 +68,30 @@ function getPoints(type, phrase = "") {
   temp.height = height;
 
   const c = temp.getContext("2d");
+
   c.fillStyle = "white";
 
   if (type === "heart") {
-    const s = Math.min(width, height) * 0.013;
+    // Сердце с автоматическим масштабированием
+    const size = Math.min(width * 0.34, height * 0.34, 190);
+    const scale = size / 24;
 
     c.save();
-    c.translate(width / 2, height / 2 - s * 1.5);
-    c.scale(s, s);
+    c.translate(width / 2, height / 2 - size * 0.05);
+    c.scale(scale, scale);
 
     c.beginPath();
-    c.moveTo(0, 4);
-    c.bezierCurveTo(-12, -6, -12, -16, 0, -12);
-    c.bezierCurveTo(12, -16, 12, -6, 0, 4);
+    c.moveTo(0, 10);
+    c.bezierCurveTo(-2, 7, -12, 0, -12, -6);
+    c.bezierCurveTo(-12, -15, -2, -17, 0, -9);
+    c.bezierCurveTo(2, -17, 12, -15, 12, -6);
+    c.bezierCurveTo(12, 0, 2, 7, 0, 10);
     c.fill();
+
     c.restore();
   } else {
-    let fontSize = Math.min(width * 0.12, height * 0.13, 72);
+    // Текст с автоматическим подбором размера
+    let fontSize = Math.min(width * 0.10, height * 0.16, 72);
 
     c.textAlign = "center";
     c.textBaseline = "middle";
@@ -92,7 +99,11 @@ function getPoints(type, phrase = "") {
     do {
       c.font = `bold ${fontSize}px Arial`;
 
-      if (c.measureText(phrase).width < width * 0.85) break;
+      const textWidth = c.measureText(phrase).width;
+
+      if (textWidth <= width * 0.85 && fontSize <= height * 0.3) {
+        break;
+      }
 
       fontSize -= 2;
     } while (fontSize > 12);
@@ -123,14 +134,16 @@ function createParticles() {
 
   const points = getPoints("heart");
 
+  if (!points.length) return;
+
   particles = [];
 
   for (let i = 0; i < PARTICLE_COUNT; i++) {
     const target = points[Math.floor(Math.random() * points.length)];
 
     particles.push({
-      x: Math.random() * width,
-      y: Math.random() * height,
+      x: target.x,
+      y: target.y,
       tx: target.x,
       ty: target.y,
       vx: 0,
@@ -151,11 +164,11 @@ function changeShape(type, phrase = "") {
   particles.forEach((p, i) => {
     const target = points[i % points.length];
 
-    p.tx = target.x + (Math.random() - 0.5) * 2;
-    p.ty = target.y + (Math.random() - 0.5) * 2;
+    p.tx = target.x;
+    p.ty = target.y;
 
-    p.vx = (Math.random() - 0.5) * 12;
-    p.vy = (Math.random() - 0.5) * 12;
+    p.vx = (Math.random() - 0.5) * 8;
+    p.vy = (Math.random() - 0.5) * 8;
   });
 }
 
@@ -180,7 +193,7 @@ function toggleShape() {
   }
 }
 
-// Одно событие для телефона и компьютера
+// Нажатие
 canvas.addEventListener("pointerdown", () => {
   startMusic();
   toggleShape();
