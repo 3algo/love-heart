@@ -22,20 +22,27 @@ const phrases = [
 
 const PARTICLE_COUNT = 1100;
 
-// Запуск музыки при первом нажатии
+// Запуск музыки
 function startMusic() {
   if (musicStarted) return;
 
   music.volume = 0.5;
 
-  music.play()
-    .then(() => {
-      musicStarted = true;
-    })
-    .catch((error) => {
-      console.log("Не удалось запустить музыку:", error);
-    });
+  const playPromise = music.play();
+
+  if (playPromise !== undefined) {
+    playPromise
+      .then(() => {
+        musicStarted = true;
+      })
+      .catch((error) => {
+        console.log("Автозапуск музыки заблокирован:", error);
+      });
+  }
 }
+
+// Пробуем включить музыку сразу при открытии сайта
+startMusic();
 
 // Изменение размеров холста
 function resize() {
@@ -135,7 +142,7 @@ function createParticles() {
   }
 }
 
-// Перестроение частиц в новую форму
+// Перестроение частиц
 function changeShape(type, phrase = "") {
   const points = getPoints(type, phrase);
 
@@ -152,10 +159,8 @@ function changeShape(type, phrase = "") {
   });
 }
 
-// Переключение сердца и надписей
+// Переключение сердца и текста
 function toggleShape() {
-  startMusic();
-
   if (!isText) {
     isText = true;
 
@@ -175,14 +180,11 @@ function toggleShape() {
   }
 }
 
-// Нажатие мышью
-canvas.addEventListener("click", toggleShape);
-
-// Нажатие на сенсорном экране
-canvas.addEventListener("touchstart", (event) => {
-  event.preventDefault();
+// Одно событие для телефона и компьютера
+canvas.addEventListener("pointerdown", () => {
+  startMusic();
   toggleShape();
-}, { passive: false });
+});
 
 // Анимация частиц
 function animate(time) {
